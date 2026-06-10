@@ -2,10 +2,10 @@
 # ============================================================
 #  lubuntu-grub-boot/install.sh
 #  1. Wipe & partition a target disk (default: /dev/sdb)
-#  2. Download Lubuntu IS
+#  2. Download Lubuntu ISO
 #  3. Configure GRUB2 loopback boot from internal drive
 #  Supports: Arch Linux host
-#  Usage:  sudo bash install.sh [--disk /dev/sdb] [--version 24.04.1] [--isdir /boot] [--skip-format]
+#  Usage:  sudo bash install.sh [--disk /dev/sdb] [--version 24.04.1] [--isodir /boot] [--skip-format]
 # ============================================================
 
 set -euo pipefail
@@ -21,8 +21,8 @@ die()     { echo -e "${RED}[ERROR]${RESET} $*" >&2; exit 1; }
 
 # ── Defaults ────────────────────────────────────────────────
 LUBUNTU_VERSION="24.04.4"
-IS_DIR="/boot"
-IS_NAME="lubuntu.is"
+ISO_DIR="/boot"
+ISO_NAME="lubuntu.iso"
 GRUB_CUSTOM="/etc/grub.d/40_custom"
 GRUB_CFG="/boot/grub/grub.cfg"
 TARGET_DISK="/dev/sdb"
@@ -32,19 +32,19 @@ SKIP_FORMAT=false
 while [[ $# -gt 0 ]]; do
   case $1 in
     --version)     LUBUNTU_VERSION="$2"; shift 2 ;;
-    --isdir)       IS_DIR="$2";          shift 2 ;;
+    --isodir)      ISO_DIR="$2";         shift 2 ;;
     --disk)        TARGET_DISK="$2";     shift 2 ;;
     --skip-format) SKIP_FORMAT=true;     shift   ;;
     --help|-h)
-      echo "Usage: sudo bash install.sh [--disk /dev/sdb] [--version 24.04.1] [--isdir /boot] [--skip-format]"
+      echo "Usage: sudo bash install.sh [--disk /dev/sdb] [--version 24.04.1] [--isodir /boot] [--skip-format]"
       exit 0 ;;
     *) die "Unknown argument: $1" ;;
   esac
 done
 
-IS_PATH="${IS_DIR}/${IS_NAME}"
-# CDN path: /releases/24.04.4/release/lubuntu-24.04.4-desktop-amd64.is
-IS_URL="https://cdimage.ubuntu.com/lubuntu/releases/${LUBUNTU_VERSION}/release/lubuntu-${LUBUNTU_VERSION}-desktop-amd64.is"
+ISO_PATH="${ISO_DIR}/${ISO_NAME}"
+# CDN path: /releases/24.04.4/release/lubuntu-24.04.4-desktop-amd64.iso
+ISO_URL="https://cdimage.ubuntu.com/lubuntu/releases/${LUBUNTU_VERSION}/release/lubuntu-${LUBUNTU_VERSION}-desktop-amd64.iso"
 
 # ── Guards ───────────────────────────────────────────────────
 [[ $EUID -ne 0 ]] && die "Run as root: sudo bash install.sh"
@@ -119,45 +119,45 @@ else
   echo ""
 fi
 
-# ── Step 1: Download IS ─────────────────────────────────────
+# ── Step 1: Download ISO ─────────────────────────────────────
 echo ""
 echo -e "${BOLD}=== Lubuntu GRUB2 Loopback Boot Installer ===${RESET}"
 echo ""
 
-if [[ -f "$IS_PATH" ]]; then
-  warn "IS already exists at $IS_PATH — skipping download."
+if [[ -f "$ISO_PATH" ]]; then
+  warn "ISO already exists at $ISO_PATH — skipping download."
   warn "Delete it and re-run if you want a fresh copy."
 else
-  info "Downloading Lubuntu ${LUBUNTU_VERSION} IS..."
-  info "Source: $IS_URL"
-  info "Destination: $IS_PATH"
+  info "Downloading Lubuntu ${LUBUNTU_VERSION} ISO..."
+  info "Source: $ISO_URL"
+  info "Destination: $ISO_PATH"
   echo ""
 
   # Prefer aria2c for speed, fall back to wget, then curl
   if command -v aria2c &>/dev/null; then
-    aria2c --out="$IS_NAME" --dir="$IS_DIR" --continue=true \
-      --max-connection-per-server=4 --split=4 "$IS_URL"
+    aria2c --out="$ISO_NAME" --dir="$ISO_DIR" --continue=true \
+      --max-connection-per-server=4 --split=4 "$ISO_URL"
   elif command -v wget &>/dev/null; then
-    wget --show-progress -O "$IS_PATH" "$IS_URL"
+    wget --show-progress -O "$ISO_PATH" "$ISO_URL"
   elif command -v curl &>/dev/null; then
-    curl -L --progress-bar -o "$IS_PATH" "$IS_URL"
+    curl -L --progress-bar -o "$ISO_PATH" "$ISO_URL"
   else
     die "No download tool found. Install wget, curl, or aria2c."
   fi
 
-  success "IS downloaded to $IS_PATH"
+  success "ISO downloaded to $ISO_PATH"
 fi
 
 # ── Step 2: Detect GRUB boot partition ──────────────────────
 echo ""
 info "Detecting boot partition for GRUB device path..."
 
-BOOT_DEV=$(df "$IS_DIR" | tail -1 | awk '{print $1}')
+BOOT_DEV=$(df "$ISO_DIR" | tail -1 | awk '{print $1}')
 info "Boot device: $BOOT_DEV"
 
 # Determine GRUB hd/part numbering via grub-probe
 if command -v grub-probe &>/dev/null; then
-  GRUB_DRIVE=$(grub-probe --target=drive "$IS_DIR" 2>/dev/null || echo "")
+  GRUB_DRIVE=$(grub-probe --target=drive "$ISO_DIR" 2>/dev/null || echo "")
   if [[ -n "$GRUB_DRIVE" ]]; then
     success "GRUB drive path: $GRUB_DRIVE"
   else
@@ -169,16 +169,16 @@ else
   GRUB_DRIVE="(hd0,1)"
 fi
 
-# Determine the IS path relative to the GRUB boot partition root
-# If /boot is its own partition, the file is at /lubuntu.is from GRUB's view
-# If /boot lives on root /, the file is at /boot/lubuntu.is
-BOOT_MOUNTPOINT=$(df --output=target "$IS_DIR" | tail -1)
-if [[ "$BOOT_MOUNTPOINT" == "$IS_DIR" ]]; then
-  GRUB_IS_PATH="/${IS_NAME}"
-  info "Detected: /boot is its own partition → GRUB IS path: $GRUB_IS_PATH"
+# Determine the ISO path relative to the GRUB boot partition root
+# If /boot is its own partition, the file is at /lubuntu.iso from GRUB's view
+# If /boot lives on root /, the file is at /boot/lubuntu.iso
+BOOT_MOUNTPOINT=$(df --output=target "$ISO_DIR" | tail -1)
+if [[ "$BOOT_MOUNTPOINT" == "$ISO_DIR" ]]; then
+  GRUB_ISO_PATH="/${ISO_NAME}"
+  info "Detected: /boot is its own partition → GRUB ISO path: $GRUB_ISO_PATH"
 else
-  GRUB_IS_PATH="${IS_DIR}/${IS_NAME}"
-  info "Detected: /boot is on root partition → GRUB IS path: $GRUB_IS_PATH"
+  GRUB_ISO_PATH="${ISO_DIR}/${ISO_NAME}"
+  info "Detected: /boot is on root partition → GRUB ISO path: $GRUB_ISO_PATH"
 fi
 
 # ── Step 3: Write GRUB custom entry ──────────────────────────
@@ -193,9 +193,9 @@ menuentry 'Lubuntu ${LUBUNTU_VERSION} Install (loopback)' {
   insmod ext2
   insmod iso9660
   insmod loopback
-  set isfile=\"${GRUB_IS_PATH}\"
-  loopback loop ${GRUB_DRIVE}\$isfile
-  linux  (loop)/casper/vmlinuz boot=casper iso-scan/filename=\$isfile quiet splash ---
+  set isofile=\"${GRUB_ISO_PATH}\"
+  loopback loop ${GRUB_DRIVE}\$isofile
+  linux  (loop)/casper/vmlinuz boot=casper iso-scan/filename=\$isofile quiet splash ---
   initrd (loop)/casper/initrd
 }
 ### END lubuntu-grub-boot ###
@@ -234,7 +234,7 @@ echo ""
 if [[ "$SKIP_FORMAT" == false ]]; then
 echo -e "  Disk wiped   : ${CYAN}${TARGET_DISK} → ${TARGET_DISK}1 (ext4, lubuntu-data)${RESET}"
 fi
-echo -e "  IS location  : ${CYAN}${IS_PATH}${RESET}"
+echo -e "  ISO location : ${CYAN}${ISO_PATH}${RESET}"
 echo -e "  GRUB entry   : ${CYAN}${GRUB_CUSTOM}${RESET}"
 echo -e "  GRUB config  : ${CYAN}${GRUB_CFG}${RESET}"
 echo ""
